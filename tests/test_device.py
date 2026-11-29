@@ -44,8 +44,8 @@ def test_repeater_device_info_metadata() -> None:
     assert info["translation_key"] == "repeater"
 
 
-def test_client_device_info_uses_default_name_and_model() -> None:
-    """Client device metadata uses default fields so shared devices keep theirs."""
+def test_client_device_info_uses_name_and_model() -> None:
+    """Client device metadata sets name and model for client devices."""
     entry = SimpleNamespace(unique_id="192.168.1.1", entry_id="entry-1")
 
     info = client_device_info(
@@ -53,10 +53,10 @@ def test_client_device_info_uses_default_name_and_model() -> None:
     )
 
     assert info["connections"] == {(dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:dd:ee:ff")}
-    assert info["default_name"] == "Speaker"
+    assert info["name"] == "Speaker"
     assert info["model"] == "Wi-Fi client (5 GHz)"
     assert info["via_device"] == router_identifier(entry)
-    assert "name" not in info
+    assert "default_name" not in info
     assert "default_model" not in info
 
     repeater_client = client_device_info(

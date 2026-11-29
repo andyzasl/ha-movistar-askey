@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.4
+
+- Fix Home Assistant 2026.9+ `device_registry` deprecation warning: use `name` instead of deprecated `default_name` in `client_device_info`.
+
 ## 3.3.3
 
 - Fix HTTP polling status failure when router XML/ASP responses (such as `cbGetGPONInfo.xml` `<OnuRegId>`) contain raw non-UTF-8 bytes: decode all router HTTP responses with `errors="replace"` so `UnicodeDecodeError` never aborts `async_get_status()`.

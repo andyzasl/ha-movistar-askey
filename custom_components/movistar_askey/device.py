@@ -30,7 +30,7 @@ def client_device_info(
     )
     info = DeviceInfo(
         connections={(CONNECTION_NETWORK_MAC, mac)},
-        default_name=name,
+        name=name,
         via_device=via,
     )
     if model:
