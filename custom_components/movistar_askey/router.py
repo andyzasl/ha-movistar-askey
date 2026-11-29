@@ -182,6 +182,14 @@ def parse_device_data(page: str) -> dict[str, RouterDevice]:
     return devices
 
 
+async def _read_text(response: aiohttp.ClientResponse) -> str:
+    """Read response text, replacing invalid UTF-8 bytes when supported."""
+    try:
+        return await response.text(errors="replace")
+    except TypeError:
+        return await response.text()
+
+
 def _int_or_none(value: Any) -> int | None:
     try:
         return int(str(value).strip())
@@ -334,7 +342,7 @@ class MovistarAskeyClient:
                 timeout=aiohttp.ClientTimeout(total=15),
                 allow_redirects=True,
             ) as response:
-                body = await response.text()
+                body = await _read_text(response)
                 self.captures[page] = Capture(status=response.status, body=body)
                 if response.status >= 400:
                     _LOGGER.debug("%s returned HTTP %s", page, response.status)
@@ -461,7 +469,7 @@ class MovistarAskeyClient:
                 data=data,
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as response:
-                body = await response.text()
+                body = await _read_text(response)
                 self.captures[key] = Capture(status=response.status, body=body)
                 if response.status >= 400:
                     _LOGGER.debug("%s returned HTTP %s", endpoint, response.status)
@@ -488,7 +496,7 @@ class MovistarAskeyClient:
                 timeout=aiohttp.ClientTimeout(total=15),
                 allow_redirects=True,
             ) as response:
-                login_page = await response.text()
+                login_page = await _read_text(response)
                 self.captures[LOGIN_PAGE] = Capture(
                     status=response.status,
                     body=login_page,
@@ -515,7 +523,7 @@ class MovistarAskeyClient:
                 timeout=aiohttp.ClientTimeout(total=15),
                 allow_redirects=True,
             ) as response:
-                page = await response.text()
+                page = await _read_text(response)
                 self.captures[MAP_PAGE] = Capture(status=response.status, body=page)
                 if response.status >= 400:
                     raise CannotConnectError(

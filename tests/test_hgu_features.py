@@ -533,3 +533,31 @@ def test_device_registry_helpers_modern_ha_api(monkeypatch) -> None:
     registry.async_update_device.assert_called_once_with(
         "rep-id", via_device_id="router-id"
     )
+
+
+@pytest.mark.anyio
+async def test_post_xml_handles_non_utf8_bytes() -> None:
+    """_async_post_xml decodes responses with errors='replace' for binary OnuRegId."""
+    response = MagicMock()
+    response.status = 200
+
+    async def _text(errors: str = "strict") -> str:
+        raw = (
+            b"<Response><cbGetGPONInfo><OnuRegId>\xff\xfe</OnuRegId>"
+            b"<Result>0</Result></cbGetGPONInfo></Response>"
+        )
+        return raw.decode("utf-8", errors=errors)
+
+    response.text = _text
+    ctx = MagicMock()
+    ctx.__aenter__ = AsyncMock(return_value=response)
+    ctx.__aexit__ = AsyncMock(return_value=False)
+
+    session = MagicMock()
+    session.post.return_value = ctx
+
+    client = MovistarAskeyClient(session, "192.168.1.1", "pw")
+    client._cookies = {"_httpdSessionId_": "abc"}
+    body = await client._async_post_xml("cbGetGPONInfo.xml", {})
+    assert body is not None
+    assert "<Result>0</Result>" in body
