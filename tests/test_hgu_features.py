@@ -535,6 +535,23 @@ def test_device_registry_helpers_modern_ha_api(monkeypatch) -> None:
     )
 
 
+def test_config_flow_password_fields_use_password_selector() -> None:
+    """Router admin password fields in user/reconfigure/reauth use PASSWORD selector."""
+    from homeassistant.const import CONF_PASSWORD
+    from homeassistant.helpers import selector
+
+    from custom_components.movistar_askey import config_flow
+
+    schema = config_flow._user_schema().schema
+    pw_key = next(k for k in schema if k.schema == CONF_PASSWORD)
+    pw_sel = schema[pw_key]
+    assert isinstance(pw_sel, selector.TextSelector)
+    assert pw_sel.config["type"] == selector.TextSelectorType.PASSWORD
+    assert config_flow._PASSWORD_SELECTOR.config["type"] == (
+        selector.TextSelectorType.PASSWORD
+    )
+
+
 @pytest.mark.anyio
 async def test_post_xml_handles_non_utf8_bytes() -> None:
     """_async_post_xml decodes responses with errors='replace' for binary OnuRegId."""

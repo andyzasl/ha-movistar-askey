@@ -39,13 +39,19 @@ from .const import (
 )
 from .router import CannotConnectError, InvalidAuthError, MovistarAskeyClient
 
+_PASSWORD_SELECTOR = selector.TextSelector(
+    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+)
+
 
 def _user_schema(values: dict[str, Any] | None = None) -> vol.Schema:
     values = values or {}
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=values.get(CONF_HOST, DEFAULT_HOST)): str,
-            vol.Required(CONF_PASSWORD, default=values.get(CONF_PASSWORD, "")): str,
+            vol.Required(
+                CONF_PASSWORD, default=values.get(CONF_PASSWORD, "")
+            ): _PASSWORD_SELECTOR,
             vol.Required(
                 CONF_POLL_METHOD,
                 default=values.get(CONF_POLL_METHOD, DEFAULT_POLL_METHOD),
@@ -329,7 +335,7 @@ class MovistarAskeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR}),
             errors=errors,
         )
 

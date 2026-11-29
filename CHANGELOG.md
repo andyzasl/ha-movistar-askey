@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.6
+
+- Use `TextSelector` with `TextSelectorType.PASSWORD` for the router admin password in `config_flow.py` (`user`, `reconfigure`, and `reauth_confirm` steps) so passwords are masked and excluded from plain-text form autofill.
+
 ## 3.3.5
 
 - Unify WAN connectivity binary sensors (`wan_internet`, `wan_voice`, `wan_iptv`) across both HTTP and SSH polling modes, removing duplicate `internet_service` and `voip_status` entities.
