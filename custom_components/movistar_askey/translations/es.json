@@ -105,14 +105,8 @@
       "router_reachable": {
         "name": "Router accesible"
       },
-      "internet_service": {
-        "name": "Servicio de Internet"
-      },
       "pppoe_status": {
         "name": "Conexión PPPoE"
-      },
-      "voip_status": {
-        "name": "Servicio VoIP"
       },
       "sip_status": {
         "name": "Registro SIP"

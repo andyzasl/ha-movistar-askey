@@ -7,14 +7,8 @@
           "off": "mdi:router-wireless-off"
         }
       },
-      "internet_service": {
-        "default": "mdi:web"
-      },
       "pppoe_status": {
         "default": "mdi:wan"
-      },
-      "voip_status": {
-        "default": "mdi:phone-voip"
       },
       "sip_status": {
         "default": "mdi:phone-check"

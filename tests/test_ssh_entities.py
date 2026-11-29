@@ -43,6 +43,7 @@ def _make_ssh_coordinator(
     coord.last_boot = None
     coord.last_update_success = True
     coord.consecutive_failures = 0
+    coord.wans = {}
     coord.status = RouterStatus(
         summary=summary,
         repeater=repeater,
@@ -72,9 +73,7 @@ async def test_web_mode_does_not_create_ssh_binary_sensors() -> None:
 
     keys = {e.translation_key for e in created}
     assert "router_reachable" in keys
-    assert "internet_service" not in keys
     assert "pppoe_status" not in keys
-    assert "voip_status" not in keys
     assert "sip_status" not in keys
     assert "repeater_link_status" not in keys
 
@@ -117,16 +116,18 @@ async def test_ssh_mode_creates_service_and_repeater_binary_sensors() -> None:
 
     keys = {e.translation_key: e for e in created}
     assert "router_reachable" in keys
-    assert "internet_service" in keys
+    assert "wan_internet" in keys
     assert "pppoe_status" in keys
-    assert "voip_status" in keys
+    assert "wan_voice" in keys
+    assert "wan_iptv" in keys
     assert "sip_status" in keys
     assert "repeater_link_status" in keys
 
     # Verify states and device attachments
-    assert keys["internet_service"].is_on is True
+    assert keys["wan_internet"].is_on is True
     assert keys["pppoe_status"].is_on is True
-    assert keys["voip_status"].is_on is True
+    assert keys["wan_voice"].is_on is True
+    assert keys["wan_iptv"].is_on is False
     assert keys["sip_status"].is_on is True
     assert keys["repeater_link_status"].is_on is True
     assert keys["repeater_link_status"].extra_state_attributes == {
@@ -138,9 +139,7 @@ async def test_ssh_mode_creates_service_and_repeater_binary_sensors() -> None:
         repeater_identifier(entry)
     }
     # Router binary sensors attach to router device info
-    assert keys["internet_service"].device_info["identifiers"] == {
-        router_identifier(entry)
-    }
+    assert keys["wan_internet"].device_info["identifiers"] == {router_identifier(entry)}
 
 
 @pytest.mark.anyio

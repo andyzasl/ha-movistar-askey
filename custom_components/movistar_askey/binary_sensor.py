@@ -35,10 +35,19 @@ def _wan_connected(
     role: WanRole,
 ) -> Callable[[MovistarAskeyCoordinator], bool | None]:
     def is_on(coordinator: MovistarAskeyCoordinator) -> bool | None:
-        if not coordinator.wans:
+        if coordinator.wans:
+            wan = coordinator.wans.get(role)
+            return wan.connected if wan is not None else False
+        summary = coordinator.status.summary
+        if summary is None:
             return None
-        wan = coordinator.wans.get(role)
-        return wan.connected if wan is not None else False
+        status_map = {
+            WanRole.INTERNET: summary.internet_status,
+            WanRole.VOICE: summary.voip_status,
+            WanRole.IPTV: summary.iptv_status,
+        }
+        raw = status_map.get(role)
+        return raw.lower() == "up" if raw else None
 
     return is_on
 
@@ -86,17 +95,6 @@ ROUTER_BINARY_SENSORS: tuple[RouterBinarySensorDescription, ...] = (
 
 SSH_ROUTER_SERVICE_BINARY_SENSORS: tuple[RouterBinarySensorDescription, ...] = (
     RouterBinarySensorDescription(
-        key="internet_service",
-        translation_key="internet_service",
-        device_class=BinarySensorDeviceClass.CONNECTIVITY,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda c: (
-            c.status.summary.internet_status.lower() == "up"
-            if c.status.summary and c.status.summary.internet_status
-            else None
-        ),
-    ),
-    RouterBinarySensorDescription(
         key="pppoe_status",
         translation_key="pppoe_status",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
@@ -104,17 +102,6 @@ SSH_ROUTER_SERVICE_BINARY_SENSORS: tuple[RouterBinarySensorDescription, ...] = (
         is_on_fn=lambda c: (
             c.status.summary.pppoe_status.lower() == "up"
             if c.status.summary and c.status.summary.pppoe_status
-            else None
-        ),
-    ),
-    RouterBinarySensorDescription(
-        key="voip_status",
-        translation_key="voip_status",
-        device_class=BinarySensorDeviceClass.CONNECTIVITY,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        is_on_fn=lambda c: (
-            c.status.summary.voip_status.lower() == "up"
-            if c.status.summary and c.status.summary.voip_status
             else None
         ),
     ),

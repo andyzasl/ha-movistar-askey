@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.5
+
+- Unify WAN connectivity binary sensors (`wan_internet`, `wan_voice`, `wan_iptv`) across both HTTP and SSH polling modes, removing duplicate `internet_service` and `voip_status` entities.
+- Automatically clean up obsolete/deduplicated router entities (`registered_phone_number`, `internet_service`, `voip_status`) from the Home Assistant entity registry on setup.
+
 ## 3.3.4
 
 - Fix Home Assistant 2026.9+ `device_registry` deprecation warning: use `name` instead of deprecated `default_name` in `client_device_info`.

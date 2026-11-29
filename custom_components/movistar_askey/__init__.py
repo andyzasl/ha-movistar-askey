@@ -124,6 +124,7 @@ async def async_setup_entry(
         device.node == NODE_REPEATER for device in (coordinator.data or {}).values()
     ):
         ensure_repeater_device(registry, entry, router_device.id)
+    _async_remove_obsolete_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if async_sync_signal_sensors(hass, entry):
         entry.async_create_task(hass, hass.config_entries.async_reload(entry.entry_id))
@@ -181,3 +182,21 @@ async def async_unload_entry(
         await coordinator.client.async_close()
         ir.async_delete_issue(hass, DOMAIN, ISSUE_ROUTER_UNREACHABLE)
     return unloaded
+
+
+def _async_remove_obsolete_entities(
+    hass: HomeAssistant,
+    entry: MovistarAskeyConfigEntry,
+) -> None:
+    """Remove obsolete or deduplicated router entities from the registry."""
+    if not entry.unique_id:
+        return
+    ent_reg = er.async_get(hass)
+    obsolete = (
+        (Platform.SENSOR, f"{entry.unique_id}_registered_phone_number"),
+        (Platform.BINARY_SENSOR, f"{entry.unique_id}_internet_service"),
+        (Platform.BINARY_SENSOR, f"{entry.unique_id}_voip_status"),
+    )
+    for platform, unique_id in obsolete:
+        if entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, unique_id):
+            ent_reg.async_remove(entity_id)
