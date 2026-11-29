@@ -291,7 +291,6 @@ class MovistarAskeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_update_reload_and_abort(
                     entry,
-                    unique_id=host,
                     title=f"Movistar Askey Router ({host})",
                     data={CONF_HOST: host, CONF_PASSWORD: user_input[CONF_PASSWORD]},
                 )

@@ -70,9 +70,13 @@ async def test_web_mode_does_not_create_ssh_binary_sensors() -> None:
     created: list[BinarySensorEntity] = []
     await binary_sensor.async_setup_entry(hass, entry, created.extend)
 
-    # Only RouterReachableSensor is created in Web mode
-    assert len(created) == 1
-    assert created[0].translation_key == "router_reachable"
+    keys = {e.translation_key for e in created}
+    assert "router_reachable" in keys
+    assert "internet_service" not in keys
+    assert "pppoe_status" not in keys
+    assert "voip_status" not in keys
+    assert "sip_status" not in keys
+    assert "repeater_link_status" not in keys
 
 
 @pytest.mark.anyio
@@ -91,7 +95,6 @@ async def test_ssh_mode_creates_service_and_repeater_binary_sensors() -> None:
         iptv_status="unconfigured",
         voip_status="up",
         sip_status="up",
-        phone_number="961311913",
         temp_soc=61.3,
         temp_wifi_24=43.0,
         temp_wifi_5=40.0,
@@ -155,9 +158,6 @@ async def test_web_mode_does_not_create_ssh_sensors() -> None:
     assert "temperature_soc" not in keys
     assert "temperature_wifi_24" not in keys
     assert "temperature_wifi_5" not in keys
-    assert "optical_rx_power" not in keys
-    assert "optical_tx_power" not in keys
-    assert "public_ip" not in keys
     assert "registered_phone_number" not in keys
     assert "iptv_service_status" not in keys
     assert "repeater_backhaul_band" not in keys
@@ -181,7 +181,6 @@ async def test_ssh_mode_creates_temperature_optical_and_repeater_sensors() -> No
         optical_rx_power=-18.96,
         optical_tx_power=3.16,
         public_ip="88.20.211.172",
-        phone_number="961311913",
         iptv_status="unconfigured",
     )
     repeater = RepeaterInfo(
@@ -204,7 +203,7 @@ async def test_ssh_mode_creates_temperature_optical_and_repeater_sensors() -> No
     assert keys["optical_rx_power"].native_value == -18.96
     assert keys["optical_tx_power"].native_value == 3.16
     assert keys["public_ip"].native_value == "88.20.211.172"
-    assert keys["registered_phone_number"].native_value == "961311913"
+    assert "registered_phone_number" not in keys
     assert keys["iptv_service_status"].native_value == "unconfigured"
 
     # Repeater sensors

@@ -119,6 +119,69 @@
       },
       "repeater_link_status": {
         "name": "Estado del enlace"
+      },
+      "wan_internet": {
+        "name": "Internet conectado"
+      },
+      "wan_voice": {
+        "name": "Voz conectada"
+      },
+      "wan_iptv": {
+        "name": "IPTV conectada"
+      },
+      "wifi_24": {
+        "name": "Radio Wi-Fi 2,4 GHz"
+      },
+      "wifi_5": {
+        "name": "Radio Wi-Fi 5 GHz"
+      },
+      "upnp": {
+        "name": "UPnP"
+      },
+      "remote_syslog": {
+        "name": "Syslog remoto"
+      },
+      "ethernet_port": {
+        "name": "Puerto {port}"
+      }
+    },
+    "button": {
+      "reboot": {
+        "name": "Reiniciar"
+      },
+      "iot_install_start": {
+        "name": "Iniciar emparejamiento IoT"
+      },
+      "iot_install_cancel": {
+        "name": "Cancelar emparejamiento IoT"
+      }
+    },
+    "switch": {
+      "guest_wifi": {
+        "name": "Wi-Fi de invitados"
+      },
+      "scheduled_reboot": {
+        "name": "Reinicio programado"
+      }
+    },
+    "time": {
+      "scheduled_reboot_time": {
+        "name": "Hora de reinicio programado"
+      }
+    },
+    "select": {
+      "scheduled_reboot_day": {
+        "name": "Día de reinicio programado",
+        "state": {
+          "daily": "Todos los días",
+          "monday": "Lunes",
+          "tuesday": "Martes",
+          "wednesday": "Miércoles",
+          "thursday": "Jueves",
+          "friday": "Viernes",
+          "saturday": "Sábado",
+          "sunday": "Domingo"
+        }
       }
     },
     "event": {
@@ -197,9 +260,6 @@
       "public_ip": {
         "name": "IP pública"
       },
-      "registered_phone_number": {
-        "name": "Número de teléfono registrado"
-      },
       "iptv_service_status": {
         "name": "Estado del servicio IPTV"
       },
@@ -208,7 +268,102 @@
       },
       "repeater_upstream_bssid": {
         "name": "BSSID de subida"
+      },
+      "load_1": {
+        "name": "Carga media (1m)"
+      },
+      "load_5": {
+        "name": "Carga media (5m)"
+      },
+      "load_15": {
+        "name": "Carga media (15m)"
+      },
+      "wired_clients": {
+        "name": "Clientes por cable"
+      },
+      "wifi_clients": {
+        "name": "Clientes Wi-Fi"
+      },
+      "optical_temperature": {
+        "name": "Temperatura del módulo óptico"
+      },
+      "optical_voltage": {
+        "name": "Voltaje óptico"
+      },
+      "optical_bias_current": {
+        "name": "Corriente de polarización láser"
+      },
+      "onu_state": {
+        "name": "Estado ONT",
+        "state": {
+          "o1": "O1 (Inicial)",
+          "o2": "O2 (Espera)",
+          "o3": "O3 (Número de serie)",
+          "o4": "O4 (Ajuste de rango)",
+          "o5": "O5 (Operación)",
+          "o6": "O6 (POPUP)",
+          "o7": "O7 (Parada de emergencia)"
+        }
+      },
+      "pon_up_since": {
+        "name": "Fibra activa desde"
+      },
+      "voice_ip": {
+        "name": "IP de voz"
+      },
+      "iptv_ip": {
+        "name": "IP de IPTV"
+      },
+      "iot_install_remaining": {
+        "name": "Tiempo restante IoT"
+      },
+      "router_voice_line": {
+        "name": "Línea de voz"
+      },
+      "port_mappings": {
+        "name": "Puertos redirigidos"
+      },
+      "internet_download_total": {
+        "name": "Internet descargado"
+      },
+      "internet_upload_total": {
+        "name": "Internet subido"
+      },
+      "internet_download_rate": {
+        "name": "Velocidad de descarga Internet"
+      },
+      "internet_upload_rate": {
+        "name": "Velocidad de subida Internet"
+      },
+      "voice_download_total": {
+        "name": "Voz descargada"
+      },
+      "voice_upload_total": {
+        "name": "Voz subida"
+      },
+      "voice_download_rate": {
+        "name": "Velocidad de descarga voz"
+      },
+      "voice_upload_rate": {
+        "name": "Velocidad de subida voz"
+      },
+      "iptv_download_total": {
+        "name": "IPTV descargada"
+      },
+      "iptv_upload_total": {
+        "name": "IPTV subida"
+      },
+      "iptv_download_rate": {
+        "name": "Velocidad de descarga IPTV"
+      },
+      "iptv_upload_rate": {
+        "name": "Velocidad de subida IPTV"
       }
+    }
+  },
+  "exceptions": {
+    "action_failed": {
+      "message": "Error en la acción del router: {error}"
     }
   },
   "issues": {

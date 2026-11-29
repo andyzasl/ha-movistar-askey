@@ -489,17 +489,12 @@ def parse_ssh_primary_diagnosis(text: str) -> dict[str, Any]:
         with contextlib.suppress(ValueError):
             tx_power = float(tx_str)
 
-    phone = _find(r"^registered\s+phone\s+number\s+(\S+)")
-    if phone and phone.lower() in ("none", "null", "-", "--", "unconfigured"):
-        phone = None
-
     return {
         "internet_status": _find(r"^internet_service\s+status\s+(\w+)"),
         "pppoe_status": _find(r"^pppoe\s+status\s+(\w+)"),
         "iptv_status": _find(r"^iptv_service\s+status\s+(\w+)"),
         "voip_status": _find(r"^voip\s+status\s+(\w+)"),
         "sip_status": _find(r"^SIP\s+client\s+register\s+(\w+)"),
-        "phone_number": phone,
         "optical_rx_power": rx_power,
         "optical_tx_power": tx_power,
         "public_ip": _find(r"^public_IP\s+(\d{1,3}(?:\.\d{1,3}){3})"),
@@ -643,7 +638,6 @@ class MovistarAskeySSHClient:
             iptv_status=diag_dict.get("iptv_status"),
             voip_status=diag_dict.get("voip_status"),
             sip_status=diag_dict.get("sip_status"),
-            phone_number=diag_dict.get("phone_number"),
         )
 
         radios = dict(self._cached_radios)

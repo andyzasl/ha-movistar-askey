@@ -355,7 +355,7 @@ public_IP 88.20.211.172
     assert diag["iptv_status"] == "unconfigured"
     assert diag["voip_status"] == "up"
     assert diag["sip_status"] == "up"
-    assert diag["phone_number"] == "961311913"
+    assert "phone_number" not in diag
     assert diag["optical_rx_power"] == -18.96
     assert diag["optical_tx_power"] == 3.16
     assert diag["public_ip"] == "88.20.211.172"

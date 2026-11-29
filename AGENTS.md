@@ -154,3 +154,14 @@ pytest tests/test_event.py -k test_router_event_entity_types
      * Extracts release notes from `CHANGELOG.md` for `## <version>`.
      * Creates the git tag `<version>`.
      * Publishes the GitHub release.
+
+---
+
+## Home Assistant Development Standards
+
+All new features, entities, and refactors MUST follow the requirements documented in [`docs/home-assistant-integration-requirements.md`](docs/home-assistant-integration-requirements.md):
+
+* **Quality Scale & Hassfest**: Keep `manifest.json` keys sorted (after `domain` and `name`), use `entry.runtime_data`, `has_entity_name = True`, `translation_key` in `strings.json` + `translations/*.json` (keeping `en.json` synced with `strings.json`), and icons in `icons.json` (never hardcode names or `mdi:` icons in Python).
+* **Error Handling & Lifecycle**: Raise `HomeAssistantError` with `translation_domain`/`translation_key` for user-triggered actions, `ConfigEntryAuthFailed` for invalid credentials, and clean up all timers/sessions in `async_unload_entry`.
+* **Privacy & Diagnostics**: Never expose passwords, Wi-Fi keys, serial numbers, or personal data in logs, entity attributes, or `diagnostics.py`.
+

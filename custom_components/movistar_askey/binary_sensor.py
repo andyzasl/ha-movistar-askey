@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .coordinator import MovistarAskeyCoordinator
 from .device import repeater_device_info, router_device_info
 from .router import NODE_REPEATER
+from .status import BAND_5GHZ, BAND_24GHZ, WanRole
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -28,6 +29,59 @@ class RouterBinarySensorDescription(BinarySensorEntityDescription):
     """Describe a binary sensor derived from router summary or WAN diagnosis."""
 
     is_on_fn: Callable[[MovistarAskeyCoordinator], bool | None]
+
+
+def _wan_connected(
+    role: WanRole,
+) -> Callable[[MovistarAskeyCoordinator], bool | None]:
+    def is_on(coordinator: MovistarAskeyCoordinator) -> bool | None:
+        if not coordinator.wans:
+            return None
+        wan = coordinator.wans.get(role)
+        return wan.connected if wan is not None else False
+
+    return is_on
+
+
+ROUTER_BINARY_SENSORS: tuple[RouterBinarySensorDescription, ...] = (
+    *(
+        RouterBinarySensorDescription(
+            key=f"wan_{role.value}",
+            translation_key=f"wan_{role.value}",
+            device_class=BinarySensorDeviceClass.CONNECTIVITY,
+            entity_registry_enabled_default=role is not WanRole.IPTV,
+            is_on_fn=_wan_connected(role),
+        )
+        for role in (WanRole.INTERNET, WanRole.VOICE, WanRole.IPTV)
+    ),
+    *(
+        RouterBinarySensorDescription(
+            key=f"wifi_{suffix}",
+            translation_key=f"wifi_{suffix}",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            is_on_fn=lambda c, b=band: (
+                c.status.radios[b].enabled if b in c.status.radios else None
+            ),
+        )
+        for band, suffix in ((BAND_24GHZ, "24"), (BAND_5GHZ, "5"))
+    ),
+    RouterBinarySensorDescription(
+        key="upnp",
+        translation_key="upnp",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=lambda c: c.status.upnp_enabled,
+    ),
+    RouterBinarySensorDescription(
+        key="remote_syslog",
+        translation_key="remote_syslog",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=lambda c: (
+            c.status.syslog.enabled and c.status.syslog.mode in (1, 2)
+            if c.status.syslog is not None
+            else None
+        ),
+    ),
+)
 
 
 SSH_ROUTER_SERVICE_BINARY_SENSORS: tuple[RouterBinarySensorDescription, ...] = (
@@ -85,7 +139,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up router binary sensors."""
     coordinator: MovistarAskeyCoordinator = entry.runtime_data
-    entities: list[BinarySensorEntity] = [RouterReachableSensor(coordinator)]
+    entities: list[BinarySensorEntity] = [
+        RouterReachableSensor(coordinator),
+        *(
+            RouterServiceBinarySensor(coordinator, desc)
+            for desc in ROUTER_BINARY_SENSORS
+        ),
+    ]
 
     if coordinator.is_ssh:
         entities.extend(
@@ -94,6 +154,25 @@ async def async_setup_entry(
         )
 
     async_add_entities(entities)
+
+    known_ports: set[str] = set()
+
+    @callback
+    def check_ethernet_ports() -> None:
+        new_ports = [
+            port
+            for port in sorted(coordinator.ethernet_ports)
+            if port not in known_ports
+        ]
+        if not new_ports:
+            return
+        known_ports.update(new_ports)
+        async_add_entities(
+            RouterEthernetPortBinarySensor(coordinator, port) for port in new_ports
+        )
+
+    check_ethernet_ports()
+    entry.async_on_unload(coordinator.async_add_listener(check_ethernet_ports))
 
     if coordinator.is_ssh:
         repeater_added = False
@@ -225,3 +304,33 @@ class RepeaterLinkBinarySensor(
     def device_info(self) -> DeviceInfo:
         """Attach binary sensor to the mesh repeater device."""
         return repeater_device_info(self.coordinator.config_entry)
+
+
+class RouterEthernetPortBinarySensor(
+    CoordinatorEntity[MovistarAskeyCoordinator],
+    BinarySensorEntity,
+):
+    """Link state of one physical Ethernet port (e.g. ``eth0.1``)."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "ethernet_port"
+
+    def __init__(self, coordinator: MovistarAskeyCoordinator, port: str) -> None:
+        """Initialize the Ethernet port link sensor."""
+        super().__init__(coordinator)
+        self._port = port
+        self._attr_unique_id = f"{coordinator.config_entry.unique_id}_port_{port}"
+        self._attr_translation_placeholders = {"port": port}
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True when the Ethernet port link is up."""
+        counters = self.coordinator.ethernet_ports.get(self._port)
+        return counters.up if counters is not None else None
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return metadata for the parent router device."""
+        return router_device_info(self.coordinator.config_entry)

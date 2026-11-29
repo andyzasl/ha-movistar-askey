@@ -24,6 +24,71 @@
         "state": {
           "off": "mdi:access-point-network-off"
         }
+      },
+      "wan_internet": {
+        "default": "mdi:web",
+        "state": {
+          "off": "mdi:web-off"
+        }
+      },
+      "wan_voice": {
+        "default": "mdi:phone-voip"
+      },
+      "wan_iptv": {
+        "default": "mdi:television-box"
+      },
+      "wifi_24": {
+        "default": "mdi:wifi",
+        "state": {
+          "off": "mdi:wifi-off"
+        }
+      },
+      "wifi_5": {
+        "default": "mdi:wifi",
+        "state": {
+          "off": "mdi:wifi-off"
+        }
+      },
+      "upnp": {
+        "default": "mdi:lan-connect"
+      },
+      "remote_syslog": {
+        "default": "mdi:text-box-outline"
+      },
+      "ethernet_port": {
+        "default": "mdi:ethernet"
+      }
+    },
+    "button": {
+      "reboot": {
+        "default": "mdi:restart"
+      },
+      "iot_install_start": {
+        "default": "mdi:wifi-plus"
+      },
+      "iot_install_cancel": {
+        "default": "mdi:wifi-cancel"
+      }
+    },
+    "switch": {
+      "guest_wifi": {
+        "default": "mdi:wifi-lock-open",
+        "state": {
+          "off": "mdi:wifi-off"
+        }
+      },
+      "scheduled_reboot": {
+        "default": "mdi:calendar-refresh"
+      }
+    },
+    "time": {
+      "scheduled_reboot_time": {
+        "default": "mdi:clock-outline"
+      }
+    },
+    "select": {
+      "scheduled_reboot_day": {
+        "default": "mdi:calendar-week"
       }
     },
     "device_tracker": {
@@ -103,9 +168,6 @@
       "public_ip": {
         "default": "mdi:ip-outline"
       },
-      "registered_phone_number": {
-        "default": "mdi:phone-classic"
-      },
       "iptv_service_status": {
         "default": "mdi:television-box"
       },
@@ -114,6 +176,87 @@
       },
       "repeater_upstream_bssid": {
         "default": "mdi:router-wireless"
+      },
+      "load_1": {
+        "default": "mdi:gauge"
+      },
+      "load_5": {
+        "default": "mdi:gauge"
+      },
+      "load_15": {
+        "default": "mdi:gauge"
+      },
+      "wired_clients": {
+        "default": "mdi:ethernet"
+      },
+      "wifi_clients": {
+        "default": "mdi:wifi"
+      },
+      "optical_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "optical_voltage": {
+        "default": "mdi:flash"
+      },
+      "optical_bias_current": {
+        "default": "mdi:current-dc"
+      },
+      "onu_state": {
+        "default": "mdi:fiber-optic"
+      },
+      "pon_up_since": {
+        "default": "mdi:clock-start"
+      },
+      "voice_ip": {
+        "default": "mdi:ip-network"
+      },
+      "iptv_ip": {
+        "default": "mdi:ip-network"
+      },
+      "iot_install_remaining": {
+        "default": "mdi:timer-outline"
+      },
+      "router_voice_line": {
+        "default": "mdi:phone"
+      },
+      "port_mappings": {
+        "default": "mdi:lan-pending"
+      },
+      "internet_download_total": {
+        "default": "mdi:download"
+      },
+      "internet_upload_total": {
+        "default": "mdi:upload"
+      },
+      "internet_download_rate": {
+        "default": "mdi:download-network"
+      },
+      "internet_upload_rate": {
+        "default": "mdi:upload-network"
+      },
+      "voice_download_total": {
+        "default": "mdi:download"
+      },
+      "voice_upload_total": {
+        "default": "mdi:upload"
+      },
+      "voice_download_rate": {
+        "default": "mdi:download-network"
+      },
+      "voice_upload_rate": {
+        "default": "mdi:upload-network"
+      },
+      "iptv_download_total": {
+        "default": "mdi:download"
+      },
+      "iptv_upload_total": {
+        "default": "mdi:upload"
+      },
+      "iptv_download_rate": {
+        "default": "mdi:download-network"
+      },
+      "iptv_upload_rate": {
+        "default": "mdi:upload-network"
       }
     }
   }

@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.0
+
+- **Router Controls & Scheduled Reboot**:
+  - Added **Reboot**, **Start IoT pairing**, and **Cancel IoT pairing** buttons (`EntityCategory.CONFIG`), plus **IoT pairing remaining** duration sensor.
+  - Added **Guest Wi-Fi** switch (`EntityCategory.CONFIG`) that toggles the guest network while preserving its existing SSID, security mode, and Wi-Fi key.
+  - Added built-in **Scheduled reboot** (`switch`), **Scheduled reboot time** (`time`, default `04:00:00`), and **Scheduled reboot day** (`select`: `daily` or `monday`–`sunday`), persisted across Home Assistant restarts.
+  - Controls work in both HTTP and SSH polling modes.
+- **WAN, Traffic & Fiber (GPON) Telemetry**:
+  - Added per-VLAN (`internet`, `voice`, `iptv`) **download/upload total** (`TOTAL_INCREASING`, handling 32-bit counter wraps and router reboots) and **download/upload rate** (Mbit/s) sensors via `cbGetStatistic.xml`.
+  - Added WAN VLAN connectivity binary sensors (`wan_internet`, `wan_voice`, `wan_iptv`), IP sensors (`public_ip` in HTTP mode, `voice_ip`, `iptv_ip`), and the `movistar_askey_wan_ip_changed` bus event persisted across restarts.
+  - Added GPON optical diagnostics over HTTP via `cbGetGPONInfo.xml` (`optical_rx_power` with thresholds, `optical_tx_power`, `optical_temperature`, `optical_voltage`, `optical_bias_current`, `onu_state`, and `pon_up_since`).
+- **Additional System, Port & Configuration Entities**:
+  - Added dynamic Ethernet port link binary sensors (`eth0.N`), Wi-Fi radio state binary sensors (`wifi_24`, `wifi_5`), `upnp`, `remote_syslog`, `router_voice_line`, `port_mappings`, `wired_clients`, `wifi_clients`, and 1m/5m/15m CPU load averages (`load_1`, `load_5`, `load_15`).
+- **Privacy & Stability Fixes**:
+  - Removed the `registered_phone_number` sensor so landline numbers are never exposed in entity state or recorder history.
+  - Preserved the config entry `unique_id` during `reconfigure` so changing the router IP keeps existing devices, entities, and history intact.
+  - Redacted `tracked_devices` (MAC addresses) and `ssh_key_file` in `diagnostics.py`.
+- **Documentation**:
+  - Added [docs/home-assistant-integration-requirements.md](docs/home-assistant-integration-requirements.md) and updated `AGENTS.md` and `README.md`.
+
 ## 3.2.6
 
 - Add icons for devices across the integration:

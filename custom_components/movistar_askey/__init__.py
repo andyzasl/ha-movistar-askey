@@ -40,9 +40,13 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: tuple[Platform, ...] = (
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
+    Platform.SELECT,
     Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TIME,
 )
 
 type MovistarAskeyConfigEntry = ConfigEntry[MovistarAskeyCoordinator]
@@ -176,6 +180,7 @@ async def async_unload_entry(
     coordinator = entry.runtime_data
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        coordinator.async_shutdown()
         await coordinator.client.async_close()
         ir.async_delete_issue(hass, DOMAIN, ISSUE_ROUTER_UNREACHABLE)
     return unloaded

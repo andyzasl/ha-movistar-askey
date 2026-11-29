@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+import time as monotonic_time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from typing import TYPE_CHECKING, Any
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -31,9 +37,13 @@ from .const import (
     DOMAIN,
     EVENT_CLIENT_ROAMED,
     EVENT_ROUTER_REBOOTED,
+    EVENT_WAN_IP_CHANGED,
     FAILURE_TOLERANCE,
     IP_SENSOR_UNIQUE_ID_SUFFIX,
     ISSUE_ROUTER_UNREACHABLE,
+    MAX_LINK_BPS,
+    REBOOT_DAY_DAILY,
+    REBOOT_DAYS,
     ROAM_SENSOR_UNIQUE_ID_SUFFIX,
     SIGNAL_SENSOR_UNIQUE_ID_SUFFIX,
 )
@@ -46,6 +56,8 @@ from .router import (
     RouterDevice,
     RouterStatus,
 )
+from .status import InterfaceCounters, WanInterface, WanRole
+from .traffic import TrafficAccumulator
 
 if TYPE_CHECKING:
     from .ssh import MovistarAskeySSHClient
@@ -53,6 +65,18 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _BOOT_DRIFT = timedelta(seconds=120)
+_STORAGE_VERSION = 1
+TRAFFIC_ROLES = (WanRole.INTERNET, WanRole.VOICE, WanRole.IPTV)
+
+
+@dataclass(slots=True)
+class TrafficSample:
+    """Cumulative totals and instantaneous rates for one WAN VLAN."""
+
+    rx_total: int = 0
+    tx_total: int = 0
+    rx_bps: float | None = None
+    tx_bps: float | None = None
 
 
 class MovistarAskeyCoordinator(DataUpdateCoordinator[dict[str, RouterDevice]]):
@@ -88,6 +112,32 @@ class MovistarAskeyCoordinator(DataUpdateCoordinator[dict[str, RouterDevice]]):
         # Roam counters; restored by their sensors after a restart.
         self.roam_counts: dict[str, int] = {}
         self.total_roams = 0
+        # Extended WAN, traffic, and fiber state.
+        self.wans: dict[WanRole, WanInterface] = {}
+        self.ethernet_ports: dict[str, InterfaceCounters] = {}
+        self.pon_up_since: datetime | None = None
+        self.traffic: dict[WanRole, TrafficSample] = {
+            role: TrafficSample() for role in TRAFFIC_ROLES
+        }
+        self._traffic_rx: dict[WanRole, TrafficAccumulator] = {
+            role: TrafficAccumulator(max_bps=MAX_LINK_BPS) for role in TRAFFIC_ROLES
+        }
+        self._traffic_tx: dict[WanRole, TrafficAccumulator] = {
+            role: TrafficAccumulator(max_bps=MAX_LINK_BPS) for role in TRAFFIC_ROLES
+        }
+        self._traffic_last_monotonic: float | None = None
+        self._last_wan_ips: dict[str, str] = {}
+        self._store: Store[dict[str, Any]] = Store(
+            hass,
+            _STORAGE_VERSION,
+            f"{DOMAIN}.{config_entry.entry_id}.state",
+        )
+        self._store_loaded = False
+        # Scheduled reboot state (managed by switch, time, select entities).
+        self.scheduled_reboot_enabled = False
+        self.scheduled_reboot_time = time(4, 0)
+        self.scheduled_reboot_day = REBOOT_DAY_DAILY
+        self._unsub_reboot_timer: Callable[[], None] | None = None
 
     async def _async_update_data(self) -> dict[str, RouterDevice]:
         try:
@@ -259,33 +309,211 @@ class MovistarAskeyCoordinator(DataUpdateCoordinator[dict[str, RouterDevice]]):
             )
         self._attachments = current
 
+    async def _async_load_store(self) -> None:
+        """Load persisted traffic accumulators and last seen WAN IPs once."""
+        if self._store_loaded:
+            return
+        self._store_loaded = True
+        stored = await self._store.async_load() or {}
+        traffic_data = stored.get("traffic") or {}
+        for role in TRAFFIC_ROLES:
+            if state := traffic_data.get(role.value):
+                self._traffic_rx[role] = TrafficAccumulator.from_state(
+                    state.get("rx", {}), max_bps=MAX_LINK_BPS
+                )
+                self._traffic_tx[role] = TrafficAccumulator.from_state(
+                    state.get("tx", {}), max_bps=MAX_LINK_BPS
+                )
+                self.traffic[role] = TrafficSample(
+                    rx_total=self._traffic_rx[role].total,
+                    tx_total=self._traffic_tx[role].total,
+                )
+        self._last_wan_ips = dict(stored.get("wan_ips") or {})
+
+    async def _async_save_store(self) -> None:
+        """Persist traffic accumulators and last seen WAN IPs."""
+        await self._store.async_save(
+            {
+                "traffic": {
+                    role.value: {
+                        "rx": self._traffic_rx[role].as_state(),
+                        "tx": self._traffic_tx[role].as_state(),
+                    }
+                    for role in TRAFFIC_ROLES
+                },
+                "wan_ips": self._last_wan_ips,
+            }
+        )
+
     async def _async_update_status(self, now: datetime) -> None:
         """Refresh optional Wi-Fi and system status; never fail the poll."""
+        await self._async_load_store()
         try:
             self.status = await self.client.async_get_status()
         except Exception:
             _LOGGER.debug("Router status could not be read", exc_info=True)
             return
 
+        rebooted = False
         summary = self.status.summary
-        if summary is None or summary.uptime_seconds is None:
-            return
-        uptime = summary.uptime_seconds
-        if self._last_uptime is not None and uptime < self._last_uptime:
-            self.hass.bus.async_fire(
-                EVENT_ROUTER_REBOOTED,
-                {
-                    "uptime_seconds": uptime,
-                    "previous_uptime_seconds": self._last_uptime,
-                },
-            )
-        self._last_uptime = uptime
+        if summary is not None and summary.uptime_seconds is not None:
+            uptime = summary.uptime_seconds
+            if self._last_uptime is not None and uptime < self._last_uptime:
+                rebooted = True
+                self.hass.bus.async_fire(
+                    EVENT_ROUTER_REBOOTED,
+                    {
+                        "uptime_seconds": uptime,
+                        "previous_uptime_seconds": self._last_uptime,
+                    },
+                )
+            self._last_uptime = uptime
 
-        boot = now - timedelta(seconds=uptime)
-        # Uptime and poll time are read separately; ignore small drift so the
-        # boot timestamp does not change on every poll.
-        if self.last_boot is None or abs(boot - self.last_boot) > _BOOT_DRIFT:
-            self.last_boot = boot
+            boot = now - timedelta(seconds=uptime)
+            # Uptime and poll time are read separately; ignore small drift so the
+            # boot timestamp does not change on every poll.
+            if self.last_boot is None or abs(boot - self.last_boot) > _BOOT_DRIFT:
+                self.last_boot = boot
+
+        if (fiber := self.status.fiber) is not None and fiber.pon_uptime_s is not None:
+            pon_since = now - timedelta(seconds=fiber.pon_uptime_s)
+            if (
+                self.pon_up_since is None
+                or abs(pon_since - self.pon_up_since) > _BOOT_DRIFT
+            ):
+                self.pon_up_since = pon_since
+
+        store_dirty = False
+        if self.status.wan_interfaces:
+            self.wans = {
+                wan.role: wan
+                for wan in self.status.wan_interfaces
+                if wan.role != WanRole.OTHER
+            }
+            for role, wan in self.wans.items():
+                if wan.ipv4 is None:
+                    continue
+                prev_ip = self._last_wan_ips.get(role.value)
+                if prev_ip != wan.ipv4:
+                    if prev_ip is not None:
+                        self.hass.bus.async_fire(
+                            EVENT_WAN_IP_CHANGED,
+                            {
+                                "entry_id": self.config_entry.entry_id,
+                                "role": role.value,
+                                "previous": prev_ip,
+                                "current": wan.ipv4,
+                            },
+                        )
+                    self._last_wan_ips[role.value] = wan.ipv4
+                    store_dirty = True
+
+        if (stats := self.status.statistics) is not None:
+            self.ethernet_ports = {
+                port.name: port for port in stats.ethernet if port.name
+            }
+            counters_by_name = {c.name: c for c in stats.ip_interfaces}
+            now_mono = monotonic_time.monotonic()
+            elapsed = (
+                now_mono - self._traffic_last_monotonic
+                if self._traffic_last_monotonic is not None
+                else None
+            )
+            self._traffic_last_monotonic = now_mono
+            for role in TRAFFIC_ROLES:
+                wan = self.wans.get(role)
+                counters = counters_by_name.get(wan.name) if wan else None
+                if counters is None:
+                    continue
+                rx_delta = self._traffic_rx[role].update(
+                    counters.rx_bytes, elapsed_s=elapsed, rebooted=rebooted
+                )
+                tx_delta = self._traffic_tx[role].update(
+                    counters.tx_bytes, elapsed_s=elapsed, rebooted=rebooted
+                )
+                rx_bps = rx_delta * 8 / elapsed if elapsed and elapsed > 0 else None
+                tx_bps = tx_delta * 8 / elapsed if elapsed and elapsed > 0 else None
+                self.traffic[role] = TrafficSample(
+                    rx_total=self._traffic_rx[role].total,
+                    tx_total=self._traffic_tx[role].total,
+                    rx_bps=rx_bps,
+                    tx_bps=tx_bps,
+                )
+                store_dirty = True
+
+        if store_dirty:
+            await self._async_save_store()
+
+    async def _async_run_web_action(
+        self, action: Callable[[MovistarAskeyClient], Awaitable[None]]
+    ) -> None:
+        """Run a router write action via the active web client or a temporary one."""
+        if isinstance(self.client, MovistarAskeyClient):
+            await action(self.client)
+            return
+        connector = aiohttp.TCPConnector(force_close=True)
+        session = aiohttp.ClientSession(connector=connector)
+        web_client = MovistarAskeyClient(
+            session=session,
+            host=self.config_entry.data[CONF_HOST],
+            password=self.config_entry.data[CONF_PASSWORD],
+        )
+        try:
+            await action(web_client)
+        finally:
+            await web_client.async_close()
+
+    async def async_reboot(self) -> None:
+        """Reboot the router."""
+        await self._async_run_web_action(lambda c: c.async_reboot())
+
+    async def async_start_iot_install(self) -> None:
+        """Open the router's 2.4 GHz IoT pairing window."""
+        await self._async_run_web_action(lambda c: c.async_start_iot_install())
+        await self.async_request_refresh()
+
+    async def async_cancel_iot_install(self) -> None:
+        """Cancel the router's IoT pairing window."""
+        await self._async_run_web_action(lambda c: c.async_cancel_iot_install())
+        await self.async_request_refresh()
+
+    async def async_set_guest_wifi(self, enabled: bool) -> None:
+        """Enable or disable the guest Wi-Fi network."""
+        await self._async_run_web_action(lambda c: c.async_set_guest_wifi(enabled))
+        await self.async_request_refresh()
+
+    def reschedule_reboot(self) -> None:
+        """Schedule or cancel the periodic router reboot timer."""
+        if self._unsub_reboot_timer is not None:
+            self._unsub_reboot_timer()
+            self._unsub_reboot_timer = None
+        if not self.scheduled_reboot_enabled:
+            return
+        self._unsub_reboot_timer = async_track_time_change(
+            self.hass,
+            self._async_on_scheduled_reboot,
+            hour=self.scheduled_reboot_time.hour,
+            minute=self.scheduled_reboot_time.minute,
+            second=self.scheduled_reboot_time.second,
+        )
+
+    async def _async_on_scheduled_reboot(self, now: datetime) -> None:
+        """Execute a scheduled reboot when the configured weekday matches."""
+        if self.scheduled_reboot_day != REBOOT_DAY_DAILY:
+            expected_weekday = REBOOT_DAYS.index(self.scheduled_reboot_day) - 1
+            if now.weekday() != expected_weekday:
+                return
+        _LOGGER.info("Executing scheduled router reboot")
+        try:
+            await self.async_reboot()
+        except Exception:
+            _LOGGER.exception("Scheduled router reboot failed")
+
+    def async_shutdown(self) -> None:
+        """Clean up coordinator timers on entry unload."""
+        if self._unsub_reboot_timer is not None:
+            self._unsub_reboot_timer()
+            self._unsub_reboot_timer = None
 
     def _handle_poll_failure(self, err: Exception) -> dict[str, RouterDevice]:
         """

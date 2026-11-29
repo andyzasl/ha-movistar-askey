@@ -20,7 +20,12 @@ from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
+    UnitOfDataRate,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfInformation,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -34,11 +39,13 @@ from .const import (
     ROAM_SENSOR_UNIQUE_ID_SUFFIX,
     SIGNAL_SENSOR_UNIQUE_ID_SUFFIX,
 )
-from .coordinator import MovistarAskeyCoordinator
+from .coordinator import TRAFFIC_ROLES, MovistarAskeyCoordinator
 from .device import repeater_device_info, router_device_info
 from .router import NODE_REPEATER
 from .signal import signal_sensor_enabled_default
-from .status import BAND_5GHZ, BAND_24GHZ
+from .status import BAND_5GHZ, BAND_24GHZ, WanRole
+
+ONU_STATES = ["o1", "o2", "o3", "o4", "o5", "o6", "o7"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,6 +160,217 @@ SENSORS: tuple[RouterSensorDescription, ...] = (
         value_fn=_channel(BAND_5GHZ),
         attributes_fn=_bandwidth(BAND_5GHZ),
     ),
+    *(
+        RouterSensorDescription(
+            key=f"load_{minutes}",
+            translation_key=f"load_{minutes}",
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            suggested_display_precision=2,
+            value_fn=lambda c, attr=f"load_{minutes}": (
+                getattr(c.status.summary, attr) if c.status.summary else None
+            ),
+        )
+        for minutes in (1, 5, 15)
+    ),
+    RouterSensorDescription(
+        key="wired_clients",
+        translation_key="wired_clients",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: sum(
+            c.data[mac].interface != "WIFI" for mac in c.present if mac in c.data
+        ),
+    ),
+    RouterSensorDescription(
+        key="wifi_clients",
+        translation_key="wifi_clients",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: sum(
+            c.data[mac].interface == "WIFI" for mac in c.present if mac in c.data
+        ),
+    ),
+    RouterSensorDescription(
+        key="optical_temperature",
+        translation_key="optical_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.status.fiber.temperature_c if c.status.fiber else None,
+    ),
+    RouterSensorDescription(
+        key="optical_voltage",
+        translation_key="optical_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=3,
+        value_fn=lambda c: c.status.fiber.voltage_v if c.status.fiber else None,
+    ),
+    RouterSensorDescription(
+        key="optical_bias_current",
+        translation_key="optical_bias_current",
+        device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.MILLIAMPERE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=2,
+        value_fn=lambda c: c.status.fiber.bias_current_ma if c.status.fiber else None,
+    ),
+    RouterSensorDescription(
+        key="onu_state",
+        translation_key="onu_state",
+        device_class=SensorDeviceClass.ENUM,
+        options=ONU_STATES,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: (
+            f"o{c.status.fiber.onu_state}"
+            if c.status.fiber
+            and c.status.fiber.onu_state is not None
+            and 1 <= c.status.fiber.onu_state <= 7
+            else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="pon_up_since",
+        translation_key="pon_up_since",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.pon_up_since,
+    ),
+    RouterSensorDescription(
+        key="voice_ip",
+        translation_key="voice_ip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: (
+            c.wans[WanRole.VOICE].ipv4 if WanRole.VOICE in c.wans else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="iptv_ip",
+        translation_key="iptv_ip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: (
+            c.wans[WanRole.IPTV].ipv4 if WanRole.IPTV in c.wans else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="iot_install_remaining",
+        translation_key="iot_install_remaining",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: (
+            c.status.iot_install.remaining_s if c.status.iot_install else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="router_voice_line",
+        translation_key="router_voice_line",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: (
+            c.status.voice_line.status or None if c.status.voice_line else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="port_mappings",
+        translation_key="port_mappings",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: (
+            sum(1 for m in c.status.port_mappings if m.enabled)
+            if c.status.statistics is not None or c.status.port_mappings
+            else None
+        ),
+        attributes_fn=lambda c: {
+            "mappings": [
+                {
+                    "description": m.description,
+                    "internal_ip": m.internal_ip,
+                    "external_ports": f"{m.external_port_min}-{m.external_port_max}",
+                    "enabled": m.enabled,
+                }
+                for m in c.status.port_mappings
+            ]
+        },
+    ),
+    *(
+        RouterSensorDescription(
+            key=f"{role.value}_{direction}_total",
+            translation_key=f"{role.value}_{direction}_total",
+            device_class=SensorDeviceClass.DATA_SIZE,
+            native_unit_of_measurement=UnitOfInformation.BYTES,
+            suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
+            suggested_display_precision=2,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            entity_registry_enabled_default=role is WanRole.INTERNET,
+            value_fn=lambda c, r=role, a=attr: getattr(c.traffic[r], a),
+        )
+        for role in TRAFFIC_ROLES
+        for direction, attr in (("download", "rx_total"), ("upload", "tx_total"))
+    ),
+    *(
+        RouterSensorDescription(
+            key=f"{role.value}_{direction}_rate",
+            translation_key=f"{role.value}_{direction}_rate",
+            device_class=SensorDeviceClass.DATA_RATE,
+            native_unit_of_measurement=UnitOfDataRate.BITS_PER_SECOND,
+            suggested_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+            suggested_display_precision=2,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_registry_enabled_default=role is WanRole.INTERNET,
+            value_fn=lambda c, r=role, a=attr: getattr(c.traffic[r], a),
+        )
+        for role in TRAFFIC_ROLES
+        for direction, attr in (("download", "rx_bps"), ("upload", "tx_bps"))
+    ),
+)
+
+WEB_ROUTER_SENSORS: tuple[RouterSensorDescription, ...] = (
+    RouterSensorDescription(
+        key="optical_rx_power",
+        translation_key="optical_rx_power",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+        value_fn=lambda c: c.status.fiber.rx_power_dbm if c.status.fiber else None,
+        attributes_fn=lambda c: (
+            {
+                "low_threshold_dbm": c.status.fiber.rx_power_low_dbm,
+                "high_threshold_dbm": c.status.fiber.rx_power_high_dbm,
+            }
+            if c.status.fiber
+            else None
+        ),
+    ),
+    RouterSensorDescription(
+        key="optical_tx_power",
+        translation_key="optical_tx_power",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+        value_fn=lambda c: c.status.fiber.tx_power_dbm if c.status.fiber else None,
+    ),
+    RouterSensorDescription(
+        key="public_ip",
+        translation_key="public_ip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: (
+            c.wans[WanRole.INTERNET].ipv4 if WanRole.INTERNET in c.wans else None
+        ),
+    ),
 )
 
 SSH_ROUTER_SENSORS: tuple[RouterSensorDescription, ...] = (
@@ -212,12 +430,6 @@ SSH_ROUTER_SENSORS: tuple[RouterSensorDescription, ...] = (
         value_fn=lambda c: c.status.summary.public_ip if c.status.summary else None,
     ),
     RouterSensorDescription(
-        key="registered_phone_number",
-        translation_key="registered_phone_number",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda c: c.status.summary.phone_number if c.status.summary else None,
-    ),
-    RouterSensorDescription(
         key="iptv_service_status",
         translation_key="iptv_service_status",
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -240,6 +452,10 @@ async def async_setup_entry(
     if coordinator.is_ssh:
         router_sensors.extend(
             RouterStatusSensor(coordinator, d) for d in SSH_ROUTER_SENSORS
+        )
+    else:
+        router_sensors.extend(
+            RouterStatusSensor(coordinator, d) for d in WEB_ROUTER_SENSORS
         )
     async_add_entities(router_sensors)
 

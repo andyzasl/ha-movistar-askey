@@ -11,7 +11,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.redact import async_redact_data
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_SSH_PASSWORD, DOMAIN
+from .const import (
+    CONF_SSH_KEY_FILE,
+    CONF_SSH_PASSWORD,
+    CONF_TRACKED_DEVICES,
+    DOMAIN,
+)
 from .diag import link_crosstab, summarize_capture
 
 
@@ -27,7 +32,13 @@ async def async_get_config_entry_diagnostics(
     return {
         "integration_version": str(integration.version),
         "config_entry": async_redact_data(
-            entry.as_dict(), {CONF_PASSWORD, CONF_SSH_PASSWORD}
+            entry.as_dict(),
+            {
+                CONF_PASSWORD,
+                CONF_SSH_PASSWORD,
+                CONF_TRACKED_DEVICES,
+                CONF_SSH_KEY_FILE,
+            },
         ),
         "router_available": coordinator.last_update_success,
         "connected_device_count": len(coordinator.data or {}),

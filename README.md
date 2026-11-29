@@ -60,9 +60,19 @@ please include it when reporting results.
 - One device tracker per client MAC address, disabled by default
 - Per-client device cards showing where and how the client is connected
 - Optional per-client sensors: IP address, Wi-Fi signal and person
-- Router sensors: connected devices, Wi-Fi clients per band and on the
-  repeater, channels, CPU, memory, last boot, reachability
-- Events for router reboots and client roaming
+- Router sensors: connected devices, wired and Wi-Fi clients per band and on
+  the repeater, channels, CPU, memory, load averages, reachability
+- WAN & traffic monitoring: Internet, Voice, and IPTV connectivity, public/voice/IPTV
+  IPs, cumulative download/upload totals (surviving 32-bit wraps and restarts),
+  and current data rates
+- Fiber (GPON) diagnostics: optical RX/TX power, module temperature, voltage,
+  laser bias current, ONT state (`O1`–`O7`), and fiber up since
+- Ethernet port link status sensors (`eth0.1`–`eth0.4`), UPnP, remote syslog,
+  voice line, and NAT port mappings
+- Router controls (config category, not exposed to voice assistants): Reboot,
+  Guest Wi-Fi switch, IoT 2.4 GHz pairing window, and built-in scheduled reboot
+  (enable switch, time of day, and daily/weekday selector)
+- Events for router reboots, client roaming, and WAN IP changes
 - A repair notice when the router stays unreachable
 - Configurable polling, presence grace period and client sensors
 - Diagnostics without credentials, client names, IP addresses or MAC addresses
@@ -142,6 +152,28 @@ renaming a device in Home Assistant overrides it.
 | Channel 2.4 GHz / 5 GHz | Diagnostic; `bandwidth_mhz` attribute |
 | Last successful poll | Diagnostic; `consecutive_failures` attribute |
 | Router reachable | Diagnostic binary sensor; `off` while polls fail |
+| Load average (1m / 5m / 15m) | Diagnostic; disabled by default |
+| Wired / Wi-Fi clients | Active Ethernet vs Wi-Fi client counts (`wired_clients` disabled by default) |
+| Public / Voice / IPTV IP | WAN VLAN IPv4 addresses (`iptv_ip` disabled by default) |
+| Internet / Voice / IPTV connected | Diagnostic binary sensors for WAN VLAN connectivity (`wan_iptv` disabled by default) |
+| Internet / Voice / IPTV downloaded & uploaded | `total_increasing` GiB counters surviving 32-bit wraps and restarts (`voice`/`iptv` disabled by default) |
+| Internet / Voice / IPTV download & upload speed | Current Mbit/s throughput (`voice`/`iptv` disabled by default) |
+| Optical RX / TX power | Diagnostic; dBm (`rx_power` includes low/high thresholds in attributes) |
+| Optical temperature / voltage / bias current | GPON transceiver diagnostics (`voltage` and `bias_current` disabled by default) |
+| ONT state / Fiber up since | GPON state (`o1`–`o7`) and PON uptime timestamp |
+| Wi-Fi 2.4 GHz / 5 GHz radio | Diagnostic binary sensors for radio operational status |
+| Port `eth0.N` | Diagnostic binary sensors for physical Ethernet port link status |
+| UPnP / Remote syslog / Voice line / Port mappings | Router configuration & service diagnostics (`router_voice_line` disabled by default) |
+| IoT pairing remaining | Remaining seconds of the 2.4 GHz IoT pairing window |
+
+#### Router controls & scheduled reboot
+
+All controls are placed in the **Configuration** entity category so they are not exposed to Assist/voice assistants by default:
+
+- **Reboot** button: triggers a router reboot via `/cgi-bin/cbReboot.xml` (works in both HTTP and SSH polling modes).
+- **Guest Wi-Fi** switch: turns the guest network on or off while preserving its existing SSID, security mode, and Wi-Fi key (`ssid` and `isolated` exposed as attributes).
+- **Start IoT pairing** / **Cancel IoT pairing** buttons: opens or closes the router's 10-minute 2.4 GHz IoT pairing window.
+- **Scheduled reboot** (`switch`), **Scheduled reboot time** (`time`, default `04:00:00`), and **Scheduled reboot day** (`select`: `daily` or `monday`–`sunday`): built-in automatic reboot scheduler whose settings persist across Home Assistant restarts.
 
 The router device shows the firmware and hardware revision. These values come
 from the router's XML status endpoints, verified on the RTF8316VW. On routers
@@ -175,6 +207,10 @@ mesh repeater.
   client present in two consecutive polls changes node (router ⇄ repeater) or
   band (with `mac`, `name`, `device_id`, `from_node`, `to_node`, `from_band`,
   `to_band`, `message` and `roam_count`).
+- WAN IP changes fire the `movistar_askey_wan_ip_changed` bus event whenever
+  an active WAN VLAN (`internet`, `voice`, or `iptv`) gets a new IPv4 address
+  (including across router reboots and Home Assistant restarts), with
+  `entry_id`, `role`, `previous`, and `current` in event data.
 
 The logbook names the client, for example `iPhone (F0:06) roamed router 5 GHz →
 repeater`, and the entry also appears in that client's device **Activity**.

@@ -7,18 +7,37 @@ import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 
 from .status import (
     RADIO_BANDS,
+    AccessPoint,
+    FiberInfo,
+    IotInstall,
+    PortMapping,
     RadioInfo,
     RepeaterInfo,
     RouterSummary,
+    Statistics,
+    SyslogConfig,
+    VoiceLine,
+    WanInterface,
     WifiClient,
+    page_var,
+    parse_access_point,
     parse_associations,
+    parse_gpon,
+    parse_iot_install,
+    parse_port_mappings,
     parse_radio,
+    parse_statistics,
     parse_summary,
+    parse_syslog,
+    parse_upnp,
+    parse_voice_line,
+    parse_wan_interfaces,
 )
 
 _DEVICE_DATA_PATTERN = re.compile(r"var\s+deviceData\s*=\s*([\w\W]+?);")
@@ -101,6 +120,12 @@ def is_private_mac(mac: str) -> bool:
         return False
 
 
+GUEST_ACCESS_POINT = 2
+IOT_MIN_SECONDS = 60
+IOT_MAX_SECONDS = 1800
+IOT_DEFAULT_SECONDS = 600
+
+
 @dataclass(frozen=True, slots=True)
 class RouterStatus:
     """Optional status data read alongside the device map."""
@@ -109,6 +134,15 @@ class RouterStatus:
     radios: dict[str, RadioInfo] = field(default_factory=dict)
     summary: RouterSummary | None = None
     repeater: RepeaterInfo | None = None
+    fiber: FiberInfo | None = None
+    wan_interfaces: list[WanInterface] = field(default_factory=list)
+    statistics: Statistics | None = None
+    guest_ap: AccessPoint | None = None
+    port_mappings: list[PortMapping] = field(default_factory=list)
+    upnp_enabled: bool | None = None
+    syslog: SyslogConfig | None = None
+    voice_line: VoiceLine | None = None
+    iot_install: IotInstall | None = None
 
 
 def encode_router_value(value: str) -> str:
@@ -203,7 +237,7 @@ class MovistarAskeyClient:
         self._cookies = cookies
         return devices
 
-    async def async_get_status(self) -> RouterStatus:
+    async def async_get_status(self, *, include_config: bool = True) -> RouterStatus:
         """
         Return optional Wi-Fi and system status using the current session.
 
@@ -227,7 +261,189 @@ class MovistarAskeyClient:
         summary = None
         if text := await self._async_post_xml("cbGetSummary.xml", {}):
             summary = parse_summary(text)
-        return RouterStatus(wifi_clients=wifi_clients, radios=radios, summary=summary)
+
+        fiber = None
+        if text := await self._async_post_xml("cbGetGPONInfo.xml", {}):
+            fiber = parse_gpon(text)
+
+        wan_interfaces: list[WanInterface] = []
+        if text := await self._async_post_xml("cbGetWanIPIntf.xml", {}):
+            wan_interfaces = parse_wan_interfaces(text)
+
+        statistics = None
+        if text := await self._async_post_xml("cbGetStatistic.xml", {}):
+            statistics = parse_statistics(text)
+
+        iot_install = None
+        if page := await self._async_get_page("te_wifi.asp"):
+            iot_install = parse_iot_install(page)
+
+        guest_ap = None
+        port_mappings: list[PortMapping] = []
+        upnp_enabled = None
+        syslog = None
+        voice_line = None
+        if include_config:
+            if text := await self._async_post_xml(
+                "cbGetWifiAccPt.xml",
+                {"dpm_cfg_wifi_acc_pt_0i": str(GUEST_ACCESS_POINT)},
+            ):
+                guest_ap = parse_access_point(text)
+            if text := await self._async_post_xml("cbGetNatPortMapping.xml", {}):
+                port_mappings = parse_port_mappings(text)
+            if text := await self._async_post_xml("cbGetUpnpCfg.xml", {}):
+                upnp_enabled = parse_upnp(text)
+            if text := await self._async_post_xml("cbGetSyslog.xml", {}):
+                syslog = parse_syslog(text)
+            if text := await self._async_post_xml("cbGetVoiceLine.xml", {}):
+                voice_line = parse_voice_line(text)
+
+        return RouterStatus(
+            wifi_clients=wifi_clients,
+            radios=radios,
+            summary=summary,
+            fiber=fiber,
+            wan_interfaces=wan_interfaces,
+            statistics=statistics,
+            guest_ap=guest_ap,
+            port_mappings=port_mappings,
+            upnp_enabled=upnp_enabled,
+            syslog=syslog,
+            voice_line=voice_line,
+            iot_install=iot_install,
+        )
+
+    async def _async_ensure_session(self) -> None:
+        """Ensure an authenticated session exists."""
+        if self._cookies:
+            return
+        cookies, login_page = await self._async_login()
+        if not cookies and _looks_like_login_page(login_page):
+            raise InvalidAuthError("The router rejected the supplied password")
+        self._cookies = cookies
+
+    async def _async_get_page(self, page: str) -> str | None:
+        """GET an ASP page using the current session and return its body, or None."""
+        if not self._cookies:
+            return None
+        headers = self._cookie_headers(self._cookies)
+        try:
+            async with self._session.get(
+                f"{self._base_url}/{page}",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=15),
+                allow_redirects=True,
+            ) as response:
+                body = await response.text()
+                self.captures[page] = Capture(status=response.status, body=body)
+                if response.status >= 400:
+                    _LOGGER.debug("%s returned HTTP %s", page, response.status)
+                    return None
+                return body
+        except (aiohttp.ClientError, TimeoutError, OSError) as err:
+            self.captures[page] = Capture(error=type(err).__name__)
+            _LOGGER.debug("Could not read %s: %s", page, err)
+            return None
+
+    async def _async_session_key(self, page: str) -> tuple[str, str]:
+        """Fetch an ASP page (re-logging in if needed) and extract sessionKey."""
+        await self._async_ensure_session()
+        text = await self._async_get_page(page)
+        key = page_var(text, "sessionKey") if text else None
+        if not key:
+            self._cookies = {}
+            await self._async_ensure_session()
+            text = await self._async_get_page(page)
+            key = page_var(text, "sessionKey") if text else None
+        if not text or not key:
+            raise RouterParseError(f"Could not obtain sessionKey from {page}")
+        return key, text
+
+    async def _async_wifi_wl(self, script: str, query: list[tuple[str, str]]) -> None:
+        """Execute a router Wi-Fi control CGI GET request."""
+        qs = "&".join(f"{k}={v}" for k, v in query)
+        headers = self._cookie_headers(self._cookies)
+        try:
+            async with self._session.get(
+                f"{self._base_url}/cgi-bin/{script}?{qs}",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=15),
+                allow_redirects=True,
+            ) as response:
+                await response.read()
+                if response.status >= 400:
+                    raise CannotConnectError(
+                        f"{script} returned HTTP {response.status}"
+                    )
+        except (aiohttp.ClientError, TimeoutError, OSError) as err:
+            raise CannotConnectError(f"Failed to call {script}: {err}") from err
+
+    async def async_reboot(self) -> None:
+        """Reboot the router via /cgi-bin/cbReboot.xml."""
+        key, _ = await self._async_session_key("te_wifi.asp")
+        text = await self._async_post_xml("cbReboot.xml", {"sessionKey": key})
+        if not text or "<Result>0</Result>" not in text.replace(" ", ""):
+            raise RouterParseError("Router did not confirm reboot")
+        self._cookies = {}
+
+    async def async_start_iot_install(self, seconds: int = IOT_DEFAULT_SECONDS) -> None:
+        """Open the router's 2.4 GHz IoT pairing window."""
+        if not IOT_MIN_SECONDS <= seconds <= IOT_MAX_SECONDS:
+            raise ValueError(
+                f"IoT install window must be {IOT_MIN_SECONDS}-{IOT_MAX_SECONDS} s"
+            )
+        await self._async_set_iot(1, seconds)
+
+    async def async_cancel_iot_install(self) -> None:
+        """Cancel an active IoT pairing window."""
+        await self._async_set_iot(0, 0)
+
+    async def _async_set_iot(self, state: int, seconds: int) -> None:
+        key, page = await self._async_session_key("te_wifi.asp")
+        await self._async_wifi_wl(
+            "te_wifi.wl",
+            [
+                ("wlSsidIdx", "0"),
+                ("tef_assoc_state", str(state)),
+                ("tef_assoc_timeout_sec", str(seconds)),
+                ("unitNum", page_var(page, "unitNum") or "0"),
+                ("sessionKey", key),
+                ("curWebPage", "/te_wifi.asp"),
+            ],
+        )
+
+    async def async_set_guest_wifi(self, enabled: bool) -> None:
+        """Enable or disable guest Wi-Fi, preserving SSID, auth mode and key."""
+        key, page = await self._async_session_key("te_wifi_guest.asp")
+        ssid = page_var(page, "wifiSSIDName")
+        auth = page_var(page, "wifiAuthMode")
+        psk = page_var(page, "wpaPskKey")
+        if not ssid or not auth:
+            raise RouterParseError("Guest Wi-Fi page missing SSID or security mode")
+        if auth in ("00", "02"):
+            raise RouterParseError(f"Guest security mode {auth} is not supported")
+        if not psk or not 8 <= len(psk) <= 63:
+            raise RouterParseError("Guest Wi-Fi key missing; refusing to overwrite it")
+        query = [
+            ("wlSsidIdx", "1"),
+            (
+                "ssid_id",
+                page_var(page, "ssid_id") or str(GUEST_ACCESS_POINT),
+            ),
+            (
+                "acc_pt_id",
+                page_var(page, "acc_pt_id") or str(GUEST_ACCESS_POINT),
+            ),
+            ("wlSsid", quote(ssid, safe="-_.!~*'()")),
+            ("wlAuthMode", auth),
+            ("wlWpaPsk", quote(encode_router_value(psk), safe="-_.!~*'()")),
+            ("wlEnbl", "1" if enabled else "0"),
+            ("wlSyncNvram", "1"),
+            ("unitNum", page_var(page, "unitNum") or "0"),
+            ("sessionKey", key),
+            ("curWebPage", "/te_wifi_guest.asp"),
+        ]
+        await self._async_wifi_wl("te_wifi_guest.wl", query)
 
     async def _async_post_xml(self, endpoint: str, data: dict[str, str]) -> str | None:
         """POST to an XML status endpoint and return its body, or None."""

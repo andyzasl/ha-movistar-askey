@@ -50,7 +50,22 @@ FAILURE_TOLERANCE: Final = 3
 
 EVENT_ROUTER_REBOOTED: Final = f"{DOMAIN}_router_rebooted"
 EVENT_CLIENT_ROAMED: Final = f"{DOMAIN}_client_roamed"
+EVENT_WAN_IP_CHANGED: Final = f"{DOMAIN}_wan_ip_changed"
 ISSUE_ROUTER_UNREACHABLE: Final = "router_unreachable"
+
+REBOOT_DAY_DAILY: Final = "daily"
+REBOOT_DAYS: Final = (
+    REBOOT_DAY_DAILY,
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+DEFAULT_REBOOT_TIME: Final = "04:00:00"
+MAX_LINK_BPS: Final = 10_000_000_000
 
 MIN_SCAN_INTERVAL: Final = 30
 MAX_SCAN_INTERVAL: Final = 3600
