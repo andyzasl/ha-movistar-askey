@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.2
+
+- Fix Home Assistant 2026.9+ `device_registry` deprecation warning: use `model` instead of deprecated `default_model` in `client_device_info`.
+
 ## 3.3.1
 
 - Fix Home Assistant 2026.8+/2026.10+ `device_registry` deprecation warnings:

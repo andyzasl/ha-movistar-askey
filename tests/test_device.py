@@ -54,10 +54,10 @@ def test_client_device_info_uses_default_name_and_model() -> None:
 
     assert info["connections"] == {(dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:dd:ee:ff")}
     assert info["default_name"] == "Speaker"
-    assert info["default_model"] == "Wi-Fi client (5 GHz)"
+    assert info["model"] == "Wi-Fi client (5 GHz)"
     assert info["via_device"] == router_identifier(entry)
     assert "name" not in info
-    assert "model" not in info
+    assert "default_model" not in info
 
     repeater_client = client_device_info(
         entry,

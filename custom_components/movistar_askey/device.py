@@ -34,7 +34,7 @@ def client_device_info(
         via_device=via,
     )
     if model:
-        info["default_model"] = model
+        info["model"] = model
     return info
 
 
