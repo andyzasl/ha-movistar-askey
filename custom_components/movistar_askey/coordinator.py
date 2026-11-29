@@ -47,7 +47,13 @@ from .const import (
     ROAM_SENSOR_UNIQUE_ID_SUFFIX,
     SIGNAL_SENSOR_UNIQUE_ID_SUFFIX,
 )
-from .device import client_device_info, repeater_device_info, router_identifier
+from .device import (
+    client_device_info,
+    device_belongs_to_entry,
+    ensure_repeater_device,
+    get_client_device,
+    get_router_device,
+)
 from .router import (
     NODE_REPEATER,
     CannotConnectError,
@@ -194,23 +200,20 @@ class MovistarAskeyCoordinator(DataUpdateCoordinator[dict[str, RouterDevice]]):
         between router and repeater are written to the device registry here.
         """
         registry = dr.async_get(self.hass)
-        router = registry.async_get_device(
-            identifiers={router_identifier(self.config_entry)}
-        )
+        router = get_router_device(registry, self.config_entry)
         if router is None:
             return
         repeater_id: str | None = None
         if any(devices[mac].node == NODE_REPEATER for mac in self.present):
-            repeater_id = registry.async_get_or_create(
-                config_entry_id=self.config_entry.entry_id,
-                **repeater_device_info(self.config_entry),
+            repeater_id = ensure_repeater_device(
+                registry, self.config_entry, router.id
             ).id
 
         for mac in self.present:
-            entry = registry.async_get_device(
-                connections={(dr.CONNECTION_NETWORK_MAC, mac)}
-            )
-            if entry is None or entry.config_entries != {self.config_entry.entry_id}:
+            entry = get_client_device(registry, self.config_entry, mac)
+            if entry is None or not device_belongs_to_entry(
+                entry, self.config_entry.entry_id
+            ):
                 continue
             device = devices[mac]
             client = self.status.wifi_clients.get(mac)
@@ -283,8 +286,8 @@ class MovistarAskeyCoordinator(DataUpdateCoordinator[dict[str, RouterDevice]]):
             name = display_name(devices[mac], self.suffixed)
             self.roam_counts[mac] = self.roam_counts.get(mac, 0) + 1
             self.total_roams += 1
-            device_entry = dr.async_get(self.hass).async_get_device(
-                connections={(dr.CONNECTION_NETWORK_MAC, mac)}
+            device_entry = get_client_device(
+                dr.async_get(self.hass), getattr(self, "config_entry", None), mac
             )
             entity_id = self.client_entity_id(mac)
             from_ap = describe_attachment(before)

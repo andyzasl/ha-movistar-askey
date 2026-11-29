@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.1
+
+- Fix Home Assistant 2026.8+/2026.10+ `device_registry` deprecation warnings:
+  - Use `async_get_device_by_identifier` and `async_get_device_by_connection` when available (keeping fallback compatibility for older Home Assistant versions).
+  - Use `DeviceEntry.config_entry_id` instead of deprecated `DeviceEntry.config_entries` when available.
+  - Link the mesh repeater device via `async_update_device(..., via_device_id=...)` instead of passing deprecated `via_device` to `async_get_or_create`.
+
 ## 3.3.0
 
 - **Router Controls & Scheduled Reboot**:

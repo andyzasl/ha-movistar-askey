@@ -30,7 +30,7 @@ from .const import (
     POLL_METHOD_SSH,
 )
 from .coordinator import MovistarAskeyCoordinator
-from .device import repeater_device_info, router_device_info
+from .device import ensure_repeater_device, router_device_info
 from .migration import migrate_options_v1, migrate_tracker_unique_id_v1
 from .router import NODE_REPEATER, MovistarAskeyClient
 from .signal import async_sync_signal_sensors, async_track_tracker_changes
@@ -112,7 +112,7 @@ async def async_setup_entry(
     # immediately and Home Assistant requires their via_device to already exist.
     summary = coordinator.status.summary
     registry = dr.async_get(hass)
-    registry.async_get_or_create(
+    router_device = registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         **router_device_info(
             entry,
@@ -123,10 +123,7 @@ async def async_setup_entry(
     if any(
         device.node == NODE_REPEATER for device in (coordinator.data or {}).values()
     ):
-        registry.async_get_or_create(
-            config_entry_id=entry.entry_id,
-            **repeater_device_info(entry),
-        )
+        ensure_repeater_device(registry, entry, router_device.id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if async_sync_signal_sensors(hass, entry):
         entry.async_create_task(hass, hass.config_entries.async_reload(entry.entry_id))

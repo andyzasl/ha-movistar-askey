@@ -471,3 +471,65 @@ async def test_diagnostics_redacts_tracked_devices_and_ssh_key_file(
     assert opts["ssh_key_file"] == "**REDACTED**"
     assert opts["tracked_devices"] == "**REDACTED**"
     assert result["config_entry"]["data"]["password"] == "**REDACTED**"
+
+
+def test_device_registry_helpers_modern_ha_api(monkeypatch) -> None:
+    """Device helpers use non-deprecated HA 2026.8+ APIs when available."""
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.movistar_askey.device import (
+        device_belongs_to_entry,
+        ensure_repeater_device,
+        get_client_device,
+        get_router_device,
+    )
+
+    entry = MagicMock()
+    entry.entry_id = "entry1"
+    entry.unique_id = "uid1"
+
+    registry = MagicMock()
+    registry.async_get_device_by_identifier = MagicMock(return_value="router-dev")
+    registry.async_get_device_by_connection = MagicMock(return_value="client-dev")
+
+    monkeypatch.setattr(
+        dr.DeviceRegistry,
+        "async_get_device_by_identifier",
+        lambda self, ident, eid: None,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        dr.DeviceRegistry,
+        "async_get_device_by_connection",
+        lambda self, conn, eid: None,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        dr.DeviceEntry,
+        "config_entry_id",
+        "entry1",
+        raising=False,
+    )
+
+    assert get_router_device(registry, entry) == "router-dev"
+    registry.async_get_device_by_identifier.assert_called_once_with(
+        ("movistar_askey", "uid1"), "entry1"
+    )
+    assert get_client_device(registry, entry, "AA:BB:CC:DD:EE:FF") == "client-dev"
+    registry.async_get_device_by_connection.assert_called_once_with(
+        (dr.CONNECTION_NETWORK_MAC, "AA:BB:CC:DD:EE:FF"), "entry1"
+    )
+
+    dev_entry = MagicMock(config_entry_id="entry1")
+    assert device_belongs_to_entry(dev_entry, "entry1") is True
+    assert device_belongs_to_entry(dev_entry, "other") is False
+
+    repeater = MagicMock(id="rep-id", via_device_id=None)
+    registry.async_get_or_create.return_value = repeater
+    registry.async_update_device.return_value = repeater
+    ensure_repeater_device(registry, entry, "router-id")
+    _, kwargs = registry.async_get_or_create.call_args
+    assert "via_device" not in kwargs
+    registry.async_update_device.assert_called_once_with(
+        "rep-id", via_device_id="router-id"
+    )
