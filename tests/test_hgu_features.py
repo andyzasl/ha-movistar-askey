@@ -202,6 +202,29 @@ def test_traffic_accumulator_wrap_reboot_and_restore() -> None:
     assert restored.last_raw == 120
 
 
+def test_traffic_accumulator_64bit_counters_and_reset() -> None:
+    """TrafficAccumulator handles 64-bit counters without negative wrap deltas."""
+    acc = TrafficAccumulator(max_bps=10_000_000_000)
+    base_64 = 229_502_999_566
+    assert acc.update(base_64, elapsed_s=None, rebooted=False) == 0
+    assert acc.update(base_64 + 500_000, elapsed_s=30.0, rebooted=False) == 500_000
+    assert acc.total == 500_000
+
+    # Decrease from a 64-bit value with rebooted=False must not add a negative delta
+    assert acc.update(1_000, elapsed_s=30.0, rebooted=False) == 0
+    assert acc.total == 500_000
+    assert acc.last_raw == 1_000
+
+    # Decrease from a 64-bit value with rebooted=True counts from 0
+    acc.last_raw = base_64
+    assert acc.update(2_500, elapsed_s=30.0, rebooted=True) == 2_500
+    assert acc.total == 502_500
+
+    # Negative raw values are ignored
+    assert acc.update(-1, elapsed_s=30.0, rebooted=False) == 0
+    assert acc.total == 502_500
+
+
 @pytest.mark.anyio
 async def test_client_controls_guest_wifi_refuses_wep_and_missing_key() -> None:
     """Guest Wi-Fi control refuses WEP or missing PSK without writing."""

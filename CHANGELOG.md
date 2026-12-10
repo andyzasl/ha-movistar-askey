@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.7
+
+- Fix `TrafficAccumulator` handling of 64-bit byte counters from `cbGetStatistic.xml`: avoid applying a 32-bit wrap (`+ 2^32`) when a 64-bit counter resets without a detected reboot, preventing negative deltas on `TOTAL_INCREASING` traffic sensors.
+- Gate traffic volume and speed sensors (`*_download_total`, `*_upload_total`, `*_download_rate`, `*_upload_rate`) to Web (HTTP) polling mode so SSH mode does not register unpopulated `0 B` / `unknown` traffic entities.
+
 ## 3.3.6
 
 - Use `TextSelector` with `TextSelectorType.PASSWORD` for the router admin password in `config_flow.py` (`user`, `reconfigure`, and `reauth_confirm` steps) so passwords are masked and excluded from plain-text form autofill.

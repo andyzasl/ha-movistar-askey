@@ -138,7 +138,7 @@ class WanInterface:
 
 @dataclass(frozen=True, slots=True)
 class InterfaceCounters:
-    """Link state and 32-bit byte/packet counters from cbGetStatistic.xml."""
+    """Link state and byte/packet counters from cbGetStatistic.xml."""
 
     name: str
     up: bool

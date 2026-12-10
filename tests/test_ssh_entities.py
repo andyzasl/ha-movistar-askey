@@ -203,6 +203,8 @@ async def test_ssh_mode_creates_temperature_optical_and_repeater_sensors() -> No
     assert keys["optical_tx_power"].native_value == 3.16
     assert keys["public_ip"].native_value == "88.20.211.172"
     assert "registered_phone_number" not in keys
+    assert "internet_download_total" not in keys
+    assert "internet_download_rate" not in keys
     assert keys["iptv_service_status"].native_value == "unconfigured"
 
     # Repeater sensors

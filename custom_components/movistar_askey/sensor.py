@@ -302,6 +302,9 @@ SENSORS: tuple[RouterSensorDescription, ...] = (
             ]
         },
     ),
+)
+
+WEB_ROUTER_SENSORS: tuple[RouterSensorDescription, ...] = (
     *(
         RouterSensorDescription(
             key=f"{role.value}_{direction}_total",
@@ -332,9 +335,6 @@ SENSORS: tuple[RouterSensorDescription, ...] = (
         for role in TRAFFIC_ROLES
         for direction, attr in (("download", "rx_bps"), ("upload", "tx_bps"))
     ),
-)
-
-WEB_ROUTER_SENSORS: tuple[RouterSensorDescription, ...] = (
     RouterSensorDescription(
         key="optical_rx_power",
         translation_key="optical_rx_power",

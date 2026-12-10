@@ -1,4 +1,4 @@
-"""Turn the router's 32-bit byte counters into a monotonic total."""
+"""Turn the router's byte counters into a monotonic total."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ class TrafficAccumulator:
 
     def update(self, raw: int, *, elapsed_s: float | None, rebooted: bool) -> int:
         """Feed a raw counter value; return the bytes added to ``total``."""
+        if raw < 0:
+            return 0
         previous, self.last_raw = self.last_raw, raw
         if previous is None:
             return 0
@@ -33,10 +35,12 @@ class TrafficAccumulator:
             delta = raw - previous
         elif rebooted:
             delta = raw
-        elif elapsed_s is None:
+        elif elapsed_s is None or previous >= self._wrap:
             return 0
         else:
             delta = raw + self._wrap - previous
+        if delta < 0:
+            return 0
         if elapsed_s and self._max_bps and delta * 8 / elapsed_s > self._max_bps:
             return 0
         self.total += delta
